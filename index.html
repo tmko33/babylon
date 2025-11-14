@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mundo Babylon.js — Casa rosada (corregido)</title>
+  <style>html,body,#renderCanvas{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:#87CEEB;}</style>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+  <script>
+    // Engine y escena
+    const canvas = document.getElementById('renderCanvas');
+    const engine = new BABYLON.Engine(canvas, true, {preserveDrawingBuffer: true, stencil: true});
+
+    const createScene = function () {
+      const scene = new BABYLON.Scene(engine);
+      scene.clearColor = new BABYLON.Color3(0.53,0.81,0.98); // cielo
+
+      // Cámara
+      const camera = new BABYLON.ArcRotateCamera('cam', -Math.PI/2.5, Math.PI/3.5, 40, new BABYLON.Vector3(0,3,0), scene);
+      camera.attachControl(canvas, true);
+      camera.lowerRadiusLimit = 8;
+      camera.upperRadiusLimit = 120;
+
+      // Luz
+      const light = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0,1,0), scene);
+      light.intensity = 0.95;
+
+      // Suelo
+      const ground = BABYLON.MeshBuilder.CreateGround('ground', {width:120, height:120}, scene);
+      const groundMat = new BABYLON.StandardMaterial('gMat', scene);
+      groundMat.diffuseColor = new BABYLON.Color3(0.35,0.8,0.35);
+      ground.material = groundMat;
+
+      // ======= Casa rosada en (0,0) =======
+      const houseBase = BABYLON.MeshBuilder.CreateBox('houseBase', {width:6, depth:6, height:4}, scene);
+      houseBase.position = new BABYLON.Vector3(0,2,0); // centro y=2 (altura/2)
+      const houseMat = new BABYLON.StandardMaterial('houseMat', scene);
+      houseMat.diffuseColor = new BABYLON.Color3(1,0.75,0.82);
+      houseBase.material = houseMat;
+
+      // Techo - ajustado para no atravesar la casa verticalmente
+      // Usamos un prisma piramidal (cylinder con 4 tessellation) pero lo colocamos encima del cubo
+      const roof = BABYLON.MeshBuilder.CreateCylinder('roof', {diameterTop:0, diameterBottom:8, height:3, tessellation:4}, scene);
+      roof.rotation.y = Math.PI/4; // alinear como tejado a 45°
+      // Calculamos la posición Y en función de la casa para evitar intersecciones
+      const houseTopY = houseBase.position.y + (4/2); // 2 + 2 = 4
+      roof.position = new BABYLON.Vector3(0, houseTopY + (3/2) - 0.1, 0); // un pequeño offset para que quede justo encima
+      const roofMat = new BABYLON.StandardMaterial('roofMat', scene);
+      roofMat.diffuseColor = new BABYLON.Color3(0.85,0.2,0.4);
+      roof.material = roofMat;
+
+      // Puerta
+      const door = BABYLON.MeshBuilder.CreateBox('door', {width:1.2, height:2.2, depth:0.2}, scene);
+      door.position = new BABYLON.Vector3(0,1.1,3.01);
+      const doorMat = new BABYLON.StandardMaterial('doorMat', scene);
+      doorMat.diffuseColor = new BABYLON.Color3(0.45,0.25,0.1);
+      door.material = doorMat;
+
+      // ======= Izquierda: bosque y río =======
+      const treeCount = 18;
+      for (let i=0;i<treeCount;i++){
+        const x = -10 - Math.random()*18; // zona izquierda
+        const z = -30 + Math.random()*60;
+        const trunk = BABYLON.MeshBuilder.CreateCylinder('tr'+i, {diameter:0.6, height:3}, scene);
+        trunk.position = new BABYLON.Vector3(x,1.5,z);
+        const trunkMat = new BABYLON.StandardMaterial('trMat'+i, scene);
+        trunkMat.diffuseColor = new BABYLON.Color3(0.4,0.25,0.1);
+        trunk.material = trunkMat;
+
+        const foliage = BABYLON.MeshBuilder.CreateSphere('fol'+i, {diameter:3}, scene);
+        foliage.position = new BABYLON.Vector3(x,3.2,z);
+        const folMat = new BABYLON.StandardMaterial('folMat'+i, scene);
+        folMat.diffuseColor = new BABYLON.Color3(Math.random()*0.2, 0.5 + Math.random()*0.3, Math.random()*0.1);
+        foliage.material = folMat;
+      }
+
+      // Río grande (simple plano azul desplazado hacia la izquierda)
+      const river = BABYLON.MeshBuilder.CreateGround('river', {width:40, height:8, subdivisions:1}, scene);
+      river.position = new BABYLON.Vector3(-24,0.01,0);
+      const riverMat = new BABYLON.StandardMaterial('rMat', scene);
+      riverMat.diffuseColor = new BABYLON.Color3(0.0,0.45,0.8);
+      river.material = riverMat;
+
+      // ======= Derecha: serpiente grande frente a donde estaba la hamaca =======
+      const snakeSegments = [];
+      const segCount = 28;
+      for (let i=0;i<segCount;i++){
+        const s = BABYLON.MeshBuilder.CreateSphere('seg'+i, {diameter: 1.2 - (i*0.02)}, scene);
+        const t = i/segCount;
+        const x = 10 + Math.sin(t*4.5)*6;
+        const z = 6 - t*12;
+        const y = 1 + Math.cos(t*2.5)*0.8 + t*0.2;
+        s.position = new BABYLON.Vector3(x,y,z);
+        s.rotation.y = t*6;
+        const sMat = new BABYLON.StandardMaterial('sMat'+i, scene);
+        sMat.diffuseColor = new BABYLON.Color3(0.05,0.7 - t*0.2,0.2);
+        s.material = sMat;
+        snakeSegments.push(s);
+      }
+
+      // ======= Objeto adicional (opcional): caja con mapa de normales =======
+      // Generamos un canvas pequeño para simular una normal map simple
+      const nCanvas = document.createElement('canvas');
+      nCanvas.width = 256; nCanvas.height = 256;
+      const nctx = nCanvas.getContext('2d');
+      for (let y=0;y<256;y++){
+        for (let x=0;x<256;x++){
+          const v = Math.floor(128 + 64 * Math.sin((x/8) + (y/12)) * Math.cos((x/12)-(y/9)) );
+          nctx.fillStyle = `rgb(${v},${v},${255})`;
+          nctx.fillRect(x,y,1,1);
+        }
+      }
+      const dataURL = nCanvas.toDataURL();
+
+      const normalBox = BABYLON.MeshBuilder.CreateBox('normalBox', {size:3}, scene);
+      normalBox.position = new BABYLON.Vector3(8,2,-8);
+      const normalMat = new BABYLON.StandardMaterial('normalMat', scene);
+      normalMat.diffuseColor = new BABYLON.Color3(0.8,0.8,0.8);
+      normalMat.bumpTexture = new BABYLON.Texture(dataURL, scene);
+      normalMat.bumpTexture.level = 1.0;
+      normalBox.material = normalMat;
+
+      // Pequeña animacion para dar vida
+      scene.registerBeforeRender(()=>{
+        normalBox.rotation.y += 0.01;
+        roof.rotation.y += 0.002;
+      });
+
+      return scene;
+    };
+
+    // Crear y correr escena con manejo de errores en consola
+    try {
+      const scene = createScene();
+      engine.runRenderLoop(function () { if (scene) scene.render(); });
+      window.addEventListener('resize', function(){ engine.resize(); });
+    } catch (e) {
+      console.error('Error al crear o renderizar la escena:', e);
+      alert('Ocurri\u00f3 un error al ejecutar la escena. Revisa la consola (F12) para detalles.');
+    }
+  </script>
+</body>
+</html>
